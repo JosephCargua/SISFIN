@@ -65,7 +65,7 @@
     </div>
     <div class="summary-item difference">
       <span class="label">Diferencia</span>
-      <span class="value" [ngClass]="{'diff-zero': reconciliation.difference === 0, 'diff-error': reconciliation.difference !== 0}">
+      <span class="value" [ngClass]="{'diff-zero': !hasDifference, 'diff-error': hasDifference}">
         {{ formatCurrency(reconciliation.difference) }}
       </span>
     </div>
@@ -165,7 +165,7 @@
   <div class="action-buttons-footer">
     <button class="btn-cancel" (click)="cancel()">Cancelar</button>
     <button class="btn-secondary" (click)="save(false)" [disabled]="isSaving">{{ isSaving ? 'Procesando...' : 'Guardar Borrador' }}</button>
-    <button class="btn-primary" (click)="save(true)" [disabled]="(reconciliation.difference !== 0 && !reconciliationId) || isSaving">
+    <button class="btn-primary" (click)="save(true)" [disabled]="(hasDifference && !reconciliationId) || isSaving">
       <span class="material-icons">lock</span> {{ isSaving ? 'Cerrando...' : 'Cerrar Conciliación' }}
     </button>
   </div>

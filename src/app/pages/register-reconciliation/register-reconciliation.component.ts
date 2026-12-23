@@ -78,9 +78,9 @@ export class RegisterReconciliationComponent implements OnInit {
         accountName: '', 
         description: recon.description || '',
         status: recon.status || 'Pendiente',
-        statementBalance: recon.statementBalance,
-        accountingBalance: recon.accountingBalance,
-        difference: recon.difference
+        statementBalance: Number(recon.statementBalance) || 0,
+        accountingBalance: Number(recon.accountingBalance) || 0,
+        difference: Number(recon.difference) || 0
       };
       this.initialBalance = Number(recon.initialBalance) || 0;
       
@@ -121,7 +121,7 @@ export class RegisterReconciliationComponent implements OnInit {
     this.isAccountModalVisible = false;
     
     this.bankingService.getAccountStatement(account.id, undefined, this.reconciliation.reconciliationDate).subscribe(statement => {
-      this.initialBalance = statement.initialBalance || 0;
+      this.initialBalance = Number(statement.initialBalance) || 0;
       
       this.bankingService.getTransactions(account.id).subscribe(txs => {
         this.allMovements = txs.filter(tx => !tx.bankReconciliationId || tx.bankReconciliationId === this.reconciliationId);
@@ -175,23 +175,36 @@ export class RegisterReconciliationComponent implements OnInit {
     return this.selectedMovementIds.has(id);
   }
 
+  private roundCurrency(value: number): number {
+    const rounded = Math.round((Number(value) || 0) * 100) / 100;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+
+  get hasDifference(): boolean {
+    return Math.abs(Number(this.reconciliation.difference) || 0) > 0.001;
+  }
+
   calculateTotals() {
-    this.totalIncomes = 0;
-    this.totalExpenses = 0;
+    let incomes = 0;
+    let expenses = 0;
 
     this.movements.forEach(m => {
       if (this.selectedMovementIds.has(m.id)) {
         const amount = Number(m.amount) || 0;
         if (m.transactionType === 'Egreso' || m.type === 'Egreso') {
-          this.totalExpenses += amount;
+          expenses += amount;
         } else {
-          this.totalIncomes += amount;
+          incomes += amount;
         }
       }
     });
 
-    this.reconciliation.accountingBalance = this.initialBalance + this.totalIncomes - this.totalExpenses;
-    this.reconciliation.difference = Number(this.reconciliation.statementBalance) - this.reconciliation.accountingBalance;
+    this.totalIncomes = this.roundCurrency(incomes);
+    this.totalExpenses = this.roundCurrency(expenses);
+
+    const initial = Number(this.initialBalance) || 0;
+    this.reconciliation.accountingBalance = this.roundCurrency(initial + this.totalIncomes - this.totalExpenses);
+    this.reconciliation.difference = this.roundCurrency((Number(this.reconciliation.statementBalance) || 0) - this.reconciliation.accountingBalance);
   }
 
   onStatementBalanceChange() {
@@ -292,7 +305,7 @@ export class RegisterReconciliationComponent implements OnInit {
   // ------------------------------------
 
   save(close: boolean) {
-    if (close && Math.abs(this.reconciliation.difference) > 0.001) {
+    if (close && this.hasDifference) {
       alert('No se puede cerrar la conciliación si la diferencia no es cero.');
       return;
     }
@@ -304,9 +317,9 @@ export class RegisterReconciliationComponent implements OnInit {
       reconciliationDate: this.reconciliation.reconciliationDate,
       description: this.reconciliation.description,
       status: this.reconciliation.status,
-      statementBalance: this.reconciliation.statementBalance,
+      statementBalance: Number(this.reconciliation.statementBalance) || 0,
       accountingBalance: this.reconciliation.accountingBalance,
-      initialBalance: this.initialBalance,
+      initialBalance: Number(this.initialBalance) || 0,
       totalIncomes: this.totalIncomes,
       totalExpenses: this.totalExpenses,
       reconciledBalance: this.reconciliation.accountingBalance,
@@ -321,7 +334,7 @@ export class RegisterReconciliationComponent implements OnInit {
         next: () => {
           alert('Conciliación actualizada exitosamente');
           if (close) {
-            this.router.navigate(['/reconciliations']);
+            this.router.navigate(['/bank-reconciliations']);
           } else {
             this.isSaving = false;
           }
@@ -330,10 +343,13 @@ export class RegisterReconciliationComponent implements OnInit {
       });
     } else {
       this.bankingService.createReconciliation(payload).subscribe({
-        next: () => {
+        next: (created) => {
+          if (created?.id) {
+            this.reconciliationId = created.id;
+          }
           alert('Conciliación registrada exitosamente');
           if (close) {
-            this.router.navigate(['/reconciliations']);
+            this.router.navigate(['/bank-reconciliations']);
           } else {
             this.isSaving = false;
           }
